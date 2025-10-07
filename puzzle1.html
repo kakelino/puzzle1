@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sliding Puzzle</title>
+  <style>
+    :root{
+      --size: 4;
+      --gap: 8px;
+      --bg: #0f172a;
+      --card: #0b1220;
+      --accent: linear-gradient(135deg,#06b6d4,#7c3aed);
+      --tile-bg: linear-gradient(180deg,#ffffff,#e6eef7);
+      --tile-color: #0b1220;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; background:var(--bg); color:#e6eef7}
+    .wrap{min-height:100%;display:flex;align-items:center;justify-content:center;padding:28px}
+    .panel{width:100%;max-width:920px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:14px;padding:20px;box-shadow:0 6px 30px rgba(2,6,23,0.6)}
+    .header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    .controls{display:flex;gap:8px;align-items:center}
+    label{font-size:13px;color:#cfe9f5}
+    select,input[type=number]{padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+    button{padding:8px 12px;border-radius:10px;border:0;background:var(--accent);color:white;cursor:pointer}
+    .layout{display:flex;gap:18px;align-items:flex-start}
+
+    .board-wrap{flex:1;display:flex;flex-direction:column;gap:12px;align-items:center}
+    .board{width:min(86vmin,560px);aspect-ratio:1/1;background:var(--card);border-radius:12px;padding:8px;position:relative;overflow:hidden}
+    .tile{position:absolute;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:clamp(18px,3.5vmin,36px);border-radius:10px;user-select:none;cursor:pointer;transition:transform 180ms cubic-bezier(.2,.9,.2,1), box-shadow 120ms}
+    .tile:active{transform:scale(.98)}
+    .tile.num{background:var(--tile-bg);color:var(--tile-color);box-shadow:0 6px 18px rgba(2,6,23,0.45)}
+    .tile.empty{background:transparent;cursor:default}
+
+    .info{width:230px;min-width:200px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:12px;border-radius:10px}
+    .row{display:flex;justify-content:space-between;margin-bottom:8px}
+    .small{font-size:13px;color:#a8dbe6}
+    .big{font-size:18px;font-weight:700}
+
+    .footer{display:flex;justify-content:space-between;margin-top:12px}
+    .msg{padding:10px;border-radius:8px;background:rgba(255,255,255,0.02);font-size:13px}
+
+    .overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:linear-gradient(0deg, rgba(2,6,23,0.6), rgba(2,6,23,0.5));backdrop-filter:blur(4px);z-index:30}
+    .overlay.show{display:flex}
+    .overlay .modal{background:rgba(255,255,255,0.03);padding:18px;border-radius:12px;text-align:center}
+    .muted{color:#a6cbd8;font-size:13px}
+
+    @media (max-width:880px){.layout{flex-direction:column-reverse}.info{width:100%}.board{width:90vmin}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="panel">
+      <div class="header">
+        <h1>Sliding Puzzle</h1>
+        <div class="controls">
+          <label for="size">Grid</label>
+          <select id="size">
+            <option value="3">3 × 3</option>
+            <option value="4" selected>4 × 4</option>
+            <option value="5">5 × 5</option>
+            <option value="6">6 × 6</option>
+          </select>
+          <button id="shuffleBtn">Shuffle</button>
+          <button id="resetBtn">Reset</button>
+        </div>
+      </div>
+
+      <div class="layout">
+        <div class="board-wrap">
+          <div class="board" id="board">
+            <div class="overlay" id="overlay">
+              <div class="modal">
+                <h2>🎉 You solved it!</h2>
+                <p class="muted" id="summary">Moves: 0</p>
+                <div style="margin-top:12px"><button id="closeWin">Play again</button></div>
+              </div>
+            </div>
+          </div>
+          <div class="msg small">Click a tile adjacent to the empty square to slide it. Shuffle uses legal moves so the puzzle is always solvable.</div>
+        </div>
+
+        <div class="info">
+          <div class="card">
+            <div class="row"><div class="small">Moves</div><div class="big" id="moves">0</div></div>
+            <div class="row"><div class="small">Time</div><div class="big" id="time">00:00</div></div>
+            <div style="height:8px"></div>
+            <div class="row"><div class="small">Empty</div><div class="big" id="emptyPos">—</div></div>
+            <div style="height:8px"></div>
+            <div><button id="solveHint">Show solved positions</button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer" style="margin-top:14px">
+        <div class="small">Built with HTML/CSS/JS — click tiles to move · responsive</div>
+        <div class="small">Tip: try 5×5 for a challenge</div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    (function(){
+      const boardEl = document.getElementById('board');
+      const movesEl = document.getElementById('moves');
+      const timeEl = document.getElementById('time');
+      const emptyPosEl = document.getElementById('emptyPos');
+      const overlay = document.getElementById('overlay');
+      const summary = document.getElementById('summary');
+      const sizeSelect = document.getElementById('size');
+      const shuffleBtn = document.getElementById('shuffleBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const closeWinBtn = document.getElementById('closeWin');
+      const solveHintBtn = document.getElementById('solveHint');
+
+      let N = parseInt(sizeSelect.value,10);
+      let tiles = [];
+      let tileEls = new Map();
+      let emptyIndex = -1;
+      let tileSize = 0;
+      let moves = 0;
+      let timer = null;
+      let startTime = null;
+      let solved = false;
+      const ANIM = 160;
+
+      function createSolved(){
+        tiles = [];
+        for(let i=1;i<N*N;i++) tiles.push(i);
+        tiles.push(0);
+        emptyIndex = tiles.length-1;
+      }
+
+      function createTiles(){
+        boardEl.querySelectorAll('.tile').forEach(n=>n.remove());
+        tileEls.clear();
+        tileSize = (boardEl.clientWidth - 2*8) / N;
+        for(let i=0;i<tiles.length;i++){
+          const val = tiles[i];
+          const div = document.createElement('div');
+          div.className = 'tile ' + (val===0? 'empty':'num');
+          if(val!==0) div.textContent = val;
+          div.dataset.index = i;
+          div.style.width = tileSize + 'px';
+          div.style.height = tileSize + 'px';
+          positionTile(div, i, true);
+          if(val!==0){
+            div.addEventListener('click', ()=>{
+              const currentIndex = parseInt(div.dataset.index,10);
+              tryMove(currentIndex);
+            });
+          }
+          boardEl.appendChild(div);
+          tileEls.set(i, div);
+        }
+      }
+
+      function positionTile(el, index, instant=false){
+        const row = Math.floor(index / N);
+        const col = index % N;
+        const x = col * tileSize + 8;
+        const y = row * tileSize + 8;
+        if(instant){
+          el.style.transition = 'none';
+          el.style.transform = `translate(${x}px, ${y}px)`;
+          requestAnimationFrame(()=> el.style.transition = `transform ${ANIM}ms cubic-bezier(.2,.9,.2,1)`);
+        } else {
+          el.style.transform = `translate(${x}px, ${y}px)`;
+        }
+      }
+
+      function tryMove(index){
+        if(solved) return;
+        if(canSwapWithEmpty(index)){
+          swapToEmpty(index);
+          moves++;
+          movesEl.textContent = moves;
+          if(!timer){startTimer();}
+          updateEmptyPos();
+          checkSolved();
+        }
+      }
+
+      function canSwapWithEmpty(index){
+        const r1 = Math.floor(index / N), c1 = index % N;
+        const r2 = Math.floor(emptyIndex / N), c2 = emptyIndex % N;
+        const dist = Math.abs(r1-r2)+Math.abs(c1-c2);
+        return dist===1;
+      }
+
+      function swapToEmpty(index){
+        const el = tileEls.get(index);
+        const emptyEl = tileEls.get(emptyIndex);
+        tiles[emptyIndex] = tiles[index];
+        tiles[index] = 0;
+        tileEls.delete(index);
+        tileEls.delete(emptyIndex);
+        tileEls.set(emptyIndex, el);
+        tileEls.set(index, emptyEl);
+        el.dataset.index = emptyIndex;
+        emptyEl.dataset.index = index;
+        positionTile(el, emptyIndex);
+        positionTile(emptyEl, index);
+        emptyIndex = index;
+      }
+
+      function updateEmptyPos(){
+        const r = Math.floor(emptyIndex / N)+1;
+        const c = emptyIndex % N +1;
+        emptyPosEl.textContent = `${r}, ${c}`;
+      }
+
+      function shuffle(movesCount = 300){
+        let last = -1;
+        for(let i=0;i<movesCount;i++){
+          const options = [];
+          const r = Math.floor(emptyIndex / N), c = emptyIndex % N;
+          const neighbors = [ [r-1,c],[r+1,c],[r,c-1],[r,c+1] ];
+          for(const [nr,nc] of neighbors){
+            if(nr>=0 && nr<N && nc>=0 && nc<N){
+              const idx = nr*N + nc;
+              if(idx!==last) options.push(idx);
+            }
+          }
+          const choice = options[Math.floor(Math.random()*options.length)];
+          tiles[emptyIndex] = tiles[choice];
+          tiles[choice] = 0;
+          last = emptyIndex;
+          emptyIndex = choice;
+        }
+        createTiles();
+        moves = 0;
+        movesEl.textContent = moves;
+        resetTimer();
+        solved = false;
+        updateEmptyPos();
+      }
+
+      function reset(){
+        createSolved();
+        createTiles();
+        moves = 0; movesEl.textContent = moves;
+        resetTimer();
+        solved = false;
+        updateEmptyPos();
+      }
+
+      function checkSolved(){
+        for(let i=0;i<tiles.length-1;i++){
+          if(tiles[i] !== i+1) return false;
+        }
+        if(tiles[tiles.length-1] !== 0) return false;
+        solved = true;
+        showWin();
+        return true;
+      }
+
+      function showWin(){
+        stopTimer();
+        overlay.classList.add('show');
+        summary.textContent = `Moves: ${moves} · Time: ${formatTime(elapsedSeconds())}`;
+      }
+
+      function formatTime(s){
+        const mm = String(Math.floor(s/60)).padStart(2,'0');
+        const ss = String(s%60).padStart(2,'0');
+        return `${mm}:${ss}`;
+      }
+
+      function startTimer(){
+        if(timer) return;
+        startTime = Date.now();
+        timer = setInterval(()=>{
+          timeEl.textContent = formatTime(elapsedSeconds());
+        },500);
+      }
+      function elapsedSeconds(){
+        if(!startTime) return 0;
+        return Math.floor((Date.now() - startTime)/1000);
+      }
+      function stopTimer(){ if(timer){clearInterval(timer); timer=null;}}
+      function resetTimer(){ stopTimer(); startTime=null; timeEl.textContent='00:00'; }
+
+      sizeSelect.addEventListener('change', ()=>{
+        N = parseInt(sizeSelect.value,10);
+        createSolved();
+        createTiles();
+        moves = 0; movesEl.textContent = moves;
+        resetTimer();
+        solved = false;
+        updateEmptyPos();
+      });
+
+      shuffleBtn.addEventListener('click', ()=> shuffle( Math.max(60, N*N*40) ));
+      resetBtn.addEventListener('click', ()=> reset());
+      closeWinBtn.addEventListener('click', ()=>{ overlay.classList.remove('show'); reset(); shuffle( Math.max(80, N*N*30) ); });
+
+      solveHintBtn.addEventListener('click', ()=>{
+        const mapping = {};
+        for(let i=0;i<N*N-1;i++) mapping[i+1]=i;
+        tileEls.forEach((el, idx)=>{
+          if(el.classList.contains('num')){
+            const val = parseInt(el.textContent,10);
+            const solvedIdx = mapping[val];
+            el.animate([
+              {boxShadow: '0 6px 18px rgba(2,6,23,0.45)'},
+              {boxShadow: '0 20px 40px rgba(124,58,237,0.35)'}
+            ],{duration:450,iterations:2, direction:'alternate'});
+          }
+        });
+      });
+
+      createSolved();
+      createTiles();
+      updateEmptyPos();
+      setTimeout(()=> shuffle(Math.max(80, N*N*30)), 120);
+
+      window.addEventListener('keydown', (e)=>{
+        if(e.key.startsWith('Arrow')){
+          e.preventDefault();
+          const r = Math.floor(emptyIndex/N), c = emptyIndex%N;
+          let target = null;
+          if(e.key==='ArrowUp' && r < N-1) target = (r+1)*N + c;
+          if(e.key==='ArrowDown' && r > 0) target = (r-1)*N + c;
+          if(e.key==='ArrowLeft' && c < N-1) target = r*N + (c+1);
+          if(e.key==='ArrowRight' && c > 0) target = r*N + (c-1);
+          if(target!=null) tryMove(target);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
